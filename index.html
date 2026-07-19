@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>우리 동네 대기 · 수질 모니터</title>
+  
+  <!-- Chart.js & Lucide Icons CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap');
+
+    .pmon-root {
+      --ink: #17282b;
+      --panel: #ffffff;
+      --panel-2: #f2f8f6;
+      --line: #dfe9e5;
+      --mist: #17282b;
+      --mist-dim: #6e8582;
+      --air: #12967f;
+      --water: #2a7fc1;
+      --good: #2e9e5c;
+      --moderate: #c99a22;
+      --bad: #cc7a2a;
+      --vbad: #d14336;
+      background: radial-gradient(circle at 12% 0%, #eaf8f3 0%, #f4fafc 45%, #fdfefe 100%);
+      color: var(--mist);
+      font-family: 'IBM Plex Sans KR', -apple-system, sans-serif;
+      padding: 28px 20px 60px;
+      border-radius: 12px;
+      max-width: 1160px;
+      margin: 0 auto;
+      line-height: 1.5;
+    }
+    .pmon-root * { box-sizing: border-box; }
+    .mono { font-family: 'IBM Plex Mono', monospace; }
+
+    /* ---------- 헤더 ---------- */
+    .header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      flex-wrap: wrap; gap: 16px; padding-bottom: 22px; margin-bottom: 26px;
+      border-bottom: 1px solid var(--line);
+    }
+    .header__title { display: flex; align-items: center; gap: 12px; }
+    .header__badge {
+      width: 10px; height: 10px; border-radius: 50%; background: var(--air);
+      box-shadow: 0 0 0 0 rgba(18,150,127,0.5); animation: pulse 2.4s infinite;
+      flex-shrink: 0;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(18,150,127,0.45); }
+      70% { box-shadow: 0 0 0 9px rgba(18,150,127,0); }
+      100% { box-shadow: 0 0 0 0 rgba(18,150,127,0); }
+    }
+    .header h1 { font-size: 21px; margin: 0; letter-spacing: -0.2px; color: var(--ink); }
+    .header__sub { font-size: 12.5px; color: var(--mist-dim); margin-top: 3px; }
+    .header__controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .select {
+      background: var(--panel); border: 1px solid var(--line); color: var(--mist);
+      padding: 9px 12px; border-radius: 9px; font-size: 13px; font-family: inherit;
+      display: flex; align-items: center; gap: 6px; cursor: pointer;
+      box-shadow: 0 1px 2px rgba(23,40,43,0.04);
+    }
+    .select select { background: transparent; border: none; color: var(--mist); font-family: 'IBM Plex Mono', monospace; font-size: 13px; outline: none; }
+    .select select option { background: var(--panel); }
+    .clock { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--mist-dim); }
+
+    /* ---------- 섹션 타이틀 ---------- */
+    .section-title { display: flex; align-items: center; gap: 12px; margin: 40px 0 16px; }
+    .section-title__icon {
+      width: 34px; height: 34px; border-radius: 10px; background: var(--panel);
+      border: 1px solid var(--line); display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 1px 2px rgba(23,40,43,0.05);
+    }
+    .section-title__eyebrow { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: 1.5px; color: var(--mist-dim); text-transform: uppercase; }
+    .section-title h2 { margin: 2px 0 0; font-size: 16.5px; color: var(--ink); }
+
+    /* ---------- 리딩 카드 ---------- */
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+      padding: 14px; text-align: left; cursor: pointer; color: var(--mist);
+      transition: border-color .15s, transform .15s, box-shadow .15s; font-family: inherit;
+      box-shadow: 0 1px 2px rgba(23,40,43,0.04), 0 6px 16px rgba(23,40,43,0.04);
+      width: 100%;
+    }
+    .card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 6px 18px rgba(23,40,43,0.09); }
+    .card--active { border-color: var(--accent); background: var(--panel-2); box-shadow: 0 0 0 1px var(--accent) inset; }
+    .card__top { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .card__symbol { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; color: var(--mist-dim); letter-spacing: 0.5px; }
+    .card__value { font-family: 'IBM Plex Mono', monospace; font-size: 24px; font-weight: 600; color: var(--ink); }
+    .card__unit { font-size: 11px; color: var(--mist-dim); margin-left: 4px; font-weight: 400; }
+    .card__label { font-size: 11.5px; color: var(--mist-dim); margin-top: 2px; }
+    .card__status { font-size: 12px; font-weight: 600; margin-top: 10px; }
+    .gauge { position: relative; margin-top: 10px; }
+    .gauge__track { display: flex; height: 5px; border-radius: 3px; overflow: hidden; }
+    .gauge__seg { height: 100%; }
+    .gauge__marker { position: absolute; top: -2.5px; width: 2px; height: 10px; background: #fff; border-radius: 1px; box-shadow: 0 0 0 1px rgba(23,40,43,0.2); }
+
+    /* ---------- 패널 ---------- */
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-top: 14px; box-shadow: 0 1px 2px rgba(23,40,43,0.04), 0 8px 20px rgba(23,40,43,0.04); }
+    .panel__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
+    .panel__head h3 { margin: 0; font-size: 13.5px; color: var(--mist-dim); font-weight: 600; }
+    .chart-note { font-size: 11.5px; color: var(--mist-dim); }
+    .chart-container { width: 100%; height: 180px; position: relative; }
+
+    /* ---------- 수질 등급 배너 ---------- */
+    .grade-banner { display: flex; align-items: center; gap: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(23,40,43,0.04), 0 8px 20px rgba(23,40,43,0.04); }
+    .grade-banner__badge { font-family: 'IBM Plex Mono', monospace; font-size: 26px; font-weight: 700; width: 64px; height: 64px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .grade-banner__text b { font-size: 15px; color: var(--ink); }
+    .grade-banner__text p { margin: 4px 0 0; font-size: 12.5px; color: var(--mist-dim); }
+
+    /* ---------- 2단 그리드 (변환기 / 확산모델) ---------- */
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 760px) { .split { grid-template-columns: 1fr; } .header { flex-direction: column; } .card-grid { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); } }
+
+    .tool-why { font-size: 12px; color: var(--mist-dim); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: -2px 0 14px; line-height: 1.55; }
+    .tool-why b { color: var(--ink); }
+
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 11.5px; color: var(--mist-dim); margin-bottom: 6px; font-family: 'IBM Plex Mono', monospace; letter-spacing: 0.3px; }
+    .field input[type="number"], .field select {
+      width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--mist);
+      padding: 9px 10px; border-radius: 8px; font-family: 'IBM Plex Mono', monospace; font-size: 13.5px; outline: none;
+    }
+    .field input[type="range"] { width: 100%; accent-color: var(--air); }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .toggle-group { display: flex; gap: 6px; margin-bottom: 14px; }
+    .toggle { flex: 1; padding: 8px; text-align: center; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); font-size: 12px; cursor: pointer; color: var(--mist-dim); }
+    .toggle--on { border-color: var(--air); color: var(--ink); background: rgba(18,150,127,0.1); font-weight: 600; }
+    .result-box { background: var(--panel-2); border: 1px dashed var(--line); border-radius: 10px; padding: 14px; margin-top: 8px; }
+    .result-box .big { font-family: 'IBM Plex Mono', monospace; font-size: 22px; font-weight: 600; color: var(--air); }
+    .result-box .formula { font-size: 11.5px; color: var(--mist-dim); margin-top: 6px; font-family: 'IBM Plex Mono', monospace; }
+    .formula { font-size: 11.5px; color: var(--mist-dim); font-family: 'IBM Plex Mono', monospace; line-height: 1.7; }
+
+    /* ---------- 건강 정보 카드 ---------- */
+    .health-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .health-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 1px 2px rgba(23,40,43,0.04), 0 6px 16px rgba(23,40,43,0.04); }
+    .health-card__icon { font-size: 20px; }
+    .health-card h4 { font-size: 13.5px; margin: 8px 0 6px; color: var(--ink); }
+    .health-card p { font-size: 12.5px; color: var(--mist-dim); margin: 0; }
+
+    /* ---------- 경보 로그 ---------- */
+    .log { background: #16232a; border: 1px solid #223138; border-radius: 14px; padding: 14px 16px; font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; color: #dce7e4; }
+    .log__row { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.07); align-items: baseline; }
+    .log__row:last-child { border-bottom: none; }
+    .log__time { color: #8fa8a3; flex-shrink: 0; }
+    .log__tag { flex-shrink: 0; padding: 1px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; }
+    .log__empty { color: #8fa8a3; padding: 6px 0; }
+
+    /* ---------- 데이터 안내 ---------- */
+    .api-note { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-top: 14px; font-size: 12.5px; color: var(--mist-dim); box-shadow: 0 1px 2px rgba(23,40,43,0.04), 0 6px 16px rgba(23,40,43,0.04); }
+    .api-note code { background: var(--panel-2); padding: 1px 6px; border-radius: 4px; color: var(--air); font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; }
+    .api-note pre { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; margin: 10px 0 0; font-size: 11.5px; color: var(--ink); }
+    footer.foot { text-align: center; color: var(--mist-dim); font-size: 11px; margin-top: 30px; line-height: 1.8; }
+
+    @media (prefers-reduced-motion: reduce) { .header__badge { animation: none; } }
+  </style>
+</head>
+<body>
+
+  <div class="pmon-root">
+    <!-- ---------------- 헤더 ---------------- -->
+    <div class="header">
+      <div class="header__title">
+        <span class="header__badge"></span>
+        <div>
+          <h1>우리 동네 대기 · 수질 모니터</h1>
+          <div class="header__sub">SDG 3 · 건강한 삶 &nbsp;/&nbsp; SDG 6 · 깨끗한 물과 위생</div>
+        </div>
+      </div>
+      <div class="header__controls">
+        <label class="select">
+          <i data-lucide="map-pin" style="width: 14px; height: 14px;"></i>
+          <select id="regionSelect"></select>
+        </label>
+        <span class="clock" id="liveClock">00.00 오전 00:00</span>
+      </div>
+    </div>
+
+    <!-- ---------------- 대기질 모듈 ---------------- -->
+    <div class="section-title">
+      <span class="section-title__icon" style="color: var(--air);"><i data-lucide="wind" style="width: 17px; height: 17px;"></i></span>
+      <div>
+        <div class="section-title__eyebrow">Air Quality Module</div>
+        <h2>대기질</h2>
+      </div>
+    </div>
+    <div class="card-grid" id="airCardGrid"></div>
+
+    <div class="panel">
+      <div class="panel__head">
+        <h3 id="airChartTitle">PM2.5 · 24시간 추이</h3>
+        <span class="chart-note" id="airChartStatus">현재 좋음</span>
+      </div>
+      <div class="chart-container">
+        <canvas id="airChart"></canvas>
+      </div>
+    </div>
+
+    <!-- ---------------- 수질 모듈 ---------------- -->
+    <div class="section-title">
+      <span class="section-title__icon" style="color: var(--water);"><i data-lucide="droplets" style="width: 17px; height: 17px;"></i></span>
+      <div>
+        <div class="section-title__eyebrow">Water Quality Module</div>
+        <h2>하천 수질</h2>
+      </div>
+    </div>
+    <div class="grade-banner">
+      <div class="grade-banner__badge mono" id="waterGradeCode">Ia</div>
+      <div class="grade-banner__text">
+        <b id="waterGradeTitle">전주 하천 등급 · 매우좋음</b>
+        <p id="waterGradeDesc">용존산소가 풍부한 청정한 물로, 간단한 정수 처리만으로도 마실 수 있는 수준</p>
+      </div>
+    </div>
+    <div class="card-grid" id="waterCardGrid"></div>
+
+    <!-- ---------------- 단위 변환기 & 확산 모델 ---------------- -->
+    <div class="section-title">
+      <span class="section-title__icon" style="color: var(--mist);"><i data-lucide="calculator" style="width: 17px; height: 17px;"></i></span>
+      <div>
+        <div class="section-title__eyebrow">Tools</div>
+        <h2>농도 단위 변환 · 확산 모델</h2>
+      </div>
+    </div>
+    
+    <div class="split">
+      <!-- 변환기 -->
+      <div class="panel">
+        <h3 style="margin-top: 0; color: var(--mist-dim); font-size: 13.5px; font-weight: 600;">ppm ↔ mg/m³ 변환기</h3>
+        <p class="tool-why">
+          <b>왜 필요할까?</b> 우리나라 대기환경기준은 오존·NO₂·SO₂·CO는 부피비 단위인 ppm으로, 미세먼지는 질량 농도인 µg/m³로 표기해요. 두 단위를 오가려면 몰부피가 필요한데, 이상기체 법칙(PV=nRT)으로 구합니다.
+        </p>
+        <div class="toggle-group">
+          <div class="toggle toggle--on" id="togglePpmToMg">ppm → mg/m³</div>
+          <div class="toggle" id="toggleMgToPpm">mg/m³ → ppm</div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>기체 종류</label>
+            <select id="convGasSelect"></select>
+          </div>
+          <div class="field">
+            <label>온도 (°C)</label>
+            <input type="number" id="convTemp" value="25">
+          </div>
+        </div>
+        <div class="field" id="customMField" style="display: none;">
+          <label>분자량 M (g/mol)</label>
+          <input type="number" id="customM" value="46">
+        </div>
+        <div class="field">
+          <label id="convInputLabel">입력값 (ppm)</label>
+          <input type="number" step="0.001" id="convValue" value="0.03">
+        </div>
+        <div class="result-box">
+          <div class="big" id="convResultText">0.06 mg/m³</div>
+          <div class="formula" id="convFormulaText">몰부피 Vm = 24.47 L/mol · M = 46 g/mol</div>
+        </div>
+      </div>
+
+      <!-- 확산 모델 -->
+      <div class="panel">
+        <h3 style="margin-top: 0; color: var(--mist-dim); font-size: 13.5px; font-weight: 600;">
+          <i data-lucide="activity" style="width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px;"></i>오염물질 확산 · 희석 시뮬레이터
+        </h3>
+        <p class="tool-why">
+          <b>왜 필요할까?</b> 오염물질은 바람을 타고 이동하며 점차 희석됩니다. 본 모델은 거리에 따라 농도가 지수적으로 감소하는 모델로, 반감 거리(<span id="halfDistText">0</span>m)를 가늠해볼 수 있습니다.
+        </p>
+        <div class="row2">
+          <div class="field">
+            <label>오염원 농도 C₀ (µg/m³) — <span id="valC0">200</span></label>
+            <input type="range" min="50" max="500" step="10" id="inputC0" value="200">
+          </div>
+          <div class="field">
+            <label>풍속 u (m/s) — <span id="valU">3</span></label>
+            <input type="range" min="1" max="10" step="0.5" id="inputU" value="3">
+          </div>
+        </div>
+        <div class="chart-container" style="height: 140px;">
+          <canvas id="diffusionChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------------- 건강 영향 및 행동 요령 ---------------- -->
+    <div class="section-title">
+      <span class="section-title__icon" style="color: var(--vbad);"><i data-lucide="radio" style="width: 17px; height: 17px;"></i></span>
+      <div>
+        <div class="section-title__eyebrow">Health & Action Guide</div>
+        <h2>건강 영향 및 행동 요령</h2>
+      </div>
+    </div>
+    <div class="health-grid" id="healthGrid"></div>
+
+    <!-- ---------------- 실시간 경보 로그 터미널 ---------------- -->
+    <div class="section-title">
+      <span class="section-title__icon" style="color: #8fa8a3; background: #16232a;"><i data-lucide="alert-triangle" style="width: 17px; height: 17px;"></i></span>
+      <div>
+        <div class="section-title__eyebrow">Real-time Alert Log</div>
+        <h2>실시간 경보 로그</h2>
+      </div>
+    </div>
+    <div class="log" id="alertLogBox"></div>
+
+    <!-- ---------------- 데이터 안내 및 푸터 ---------------- -->
+    <div class="api-note">
+      <h4 style="margin: 0 0 8px 0; color: var(--ink); font-size: 13.5px;"><i data-lucide="info" style="width: 14px; height: 14px; vertical-align: -2px; margin-right: 6px;"></i>공공데이터 활용 안내</h4>
+      본 모니터링 시스템은 <code>에어코리아(AirKorea)</code>의 실시간 대기환경정보 오픈 API 및 <code>물환경정보시스템</code>의 측정망 데이터 규격을 준수하여 설계되었습니다. 실제 데이터 연동 시 아래와 같은 엔드포인트를 활용할 수 있도록 모킹 데이터 파이프라인이 구축되어 있습니다.
+      <pre>GET http://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getMsrstnAcctoRltmMesureDnsty?stationName=전주&dataTerm=DAILY&ver=1.3</pre>
+    </div>
+
+    <footer class="foot">
+      비즈니스·교육용 대시보드 프로토타입 / 환경부 대기환경기준 및 하천 생활환경기준 반영<br>
+      © 2026 환경 모니터링 대시보드 프로젝트. All Rights Reserved.
+    </footer>
+  </div>
+
+  <!-- ---------------- JavaScript 데이터 및 로직 ---------------- -->
+  <script>
+    // 1. 기초 데이터 선언
+    const AIR_POLLUTANTS = [
+      { key: "pm25", symbol: "PM2.5", label: "초미세먼지", unit: "µg/m³", breakpoints: [15, 35, 75], molarMass: null, base: 13, amp: 14, decimals: 0 },
+      { key: "pm10", symbol: "PM10", label: "미세먼지", unit: "µg/m³", breakpoints: [30, 80, 150], molarMass: null, base: 26, amp: 24, decimals: 0 },
+      { key: "o3", symbol: "O₃", label: "오존", unit: "ppm", breakpoints: [0.03, 0.09, 0.15], molarMass: 48, base: 0.018, amp: 0.026, decimals: 3 },
+      { key: "no2", symbol: "NO₂", label: "이산화질소", unit: "ppm", breakpoints: [0.03, 0.06, 0.2], molarMass: 46, base: 0.016, amp: 0.014, decimals: 3 },
+      { key: "so2", symbol: "SO₂", label: "아황산가스", unit: "ppm", breakpoints: [0.02, 0.05, 0.15], molarMass: 64, base: 0.004, amp: 0.004, decimals: 3 },
+      { key: "co", symbol: "CO", label: "일산화탄소", unit: "ppm", breakpoints: [2, 9, 15], molarMass: 28, base: 0.4, amp: 0.35, decimals: 2 }
+    ];
+
+    const STATUS_COLORS = ["#2E9E5C", "#C99A22", "#CC7A2A", "#D14336"];
+    const STATUS_LABELS = ["좋음", "보통", "나쁨", "매우나쁨"];
+
+    const WATER_GRADES = [
+      { code: "Ia", label: "매우좋음", ph: [6.5, 8.5], bod: 1, cod: 2, toc: 2, ss: 25, doMin: 7.5, tp: 0.02, desc: "용존산소가 풍부한 청정한 물로, 간단한 정수 처리만으로도 마실 수 있는 수준" },
+      { code: "Ib", label: "좋음", ph: [6.5, 8.5], bod: 2, cod: 4, toc: 3, ss: 25, doMin: 5.0, tp: 0.04, desc: "오염물질이 거의 없어 일반적인 정수 처리 후 생활용수로 사용할 수 있는 수준" },
+      { code: "II", label: "약간좋음", ph: [6.5, 8.5], bod: 3, cod: 5, toc: 4, ss: 25, doMin: 5.0, tp: 0.1, desc: "약간의 오염물질은 있지만 용존산소가 많아 수영용수로도 쓸 수 있는 수준" },
+      { code: "III", label: "보통", ph: [6.5, 8.5], bod: 5, cod: 7, toc: 5, ss: 25, doMin: 5.0, tp: 0.2, desc: "유기물 분해로 용존산소가 소모되기 시작해 고도 정수처리가 필요한 수준" },
+      { code: "IV", label: "약간나쁨", ph: [6.0, 8.5], bod: 8, cod: 9, toc: 6, ss: 100, doMin: 2.0, tp: 0.3, desc: "오염물질이 상당량 쌓여 농업·공업용수 정도로만 활용 가능한 수준" },
+      { code: "V", label: "나쁨", ph: [6.0, 8.5], bod: 10, cod: 11, toc: 8, ss: Infinity, doMin: 2.0, tp: 0.5, desc: "다량의 오염물질로 용존산소가 크게 줄어 특수 정수처리 없이는 쓰기 어려운 수준" },
+      { code: "VI", label: "매우나쁨", ph: null, bod: Infinity, cod: Infinity, toc: Infinity, ss: Infinity, doMin: 0, tp: Infinity, desc: "용존산소가 거의 없어 물고기가 살기 힘든, 심각하게 오염된 상태" }
+    ];
+
+    const REGIONS = ["전주", "목포", "서울", "인천", "대전", "대구", "부산", "광주", "울산", "제주"];
+    
+    const GASES = [
+      { key: "O3", label: "오존 (O₃)", M: 48 },
+      { key: "NO2", label: "이산화질소 (NO₂)", M: 46 },
+      { key: "SO2", label: "아황산가스 (SO₂)", M: 64 },
+      { key: "CO", label: "일산화탄소 (CO)", M: 28 },
+      { key: "CO2", label: "이산화탄소 (CO₂)", M: 44 },
+      { key: "NH3", label: "암모니아 (NH₃)", M: 17 },
+      { key: "CUSTOM", label: "직접 입력", M: null }
+    ];
+
+    const HEALTH_INFO = [
+      { key: "pm", icon: "🫁", title: "미세먼지 (PM2.5 · PM10)", body: "입자가 작을수록 폐포 깊숙이, 심하면 혈관까지 침투해 염증 반응과 심혈관계 부담을 높임" },
+      { key: "o3", icon: "🌫️", title: "오존 (O₃)", body: "지표면 오존은 강한 산화력을 가진 기체로 호흡기 점막을 자극해 기침·폐기능 저하를 유발함" },
+      { key: "no2so2", icon: "💨", title: "이산화질소 · 아황산가스", body: "물에 녹으면 산성을 띠는 기체로, 기관지를 자극해 천식 등 호흡기 질환을 악화시킴" },
+      { key: "co", icon: "🩸", title: "일산화탄소 (CO)", body: "헤모글로빈의 철 이온에 산소보다 약 200배 강하게 결합해 온몸으로 산소가 전달되는 것을 방해함" },
+      { key: "bodcod", icon: "🐟", title: "BOD · COD (유기물 오염)", body: "미생물이 유기물을 분해하는 과정에서 물속 산소를 소비해 수생생물이 질식할 수 있음" },
+      { key: "tp", icon: "🌱", title: "총인 (T-P)", body: "과도하면 조류가 급격히 번식하는 부영양화를 일으켜 녹조와 산소 고갈로 이어질 수 있음" }
+    ];
+
+    // 2. 상태 관리 변수
+    let currentRegion = "전주";
+    let selectedPollutant = "pm25";
+    let convDir = "ppmToMg"; 
+    let convGas = "NO2";
+    let convValue = 0.03;
+    let convTemp = 25;
+    let customM = 46;
+    let C0 = 200;
+    let diffU = 3;
+
+    // 차트 인스턴스 저장용
+    let airChartInstance = null;
+    let diffChartInstance = null;
+
+    // 3. 결정론적 난수 생성기 함수 유치
+    function hashSeed(str) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+      return h;
+    }
+    function mulberry32(seed) {
+      let a = seed;
+      return function () {
+        a |= 0; a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // 4. 연산 유틸 함수들
+    function getAirStatus(breakpoints, value) {
+      const [b1, b2, b3] = breakpoints;
+      let grade = 3;
+      if (value <= b1) grade = 0;
+      else if (value <= b2) grade = 1;
+      else if (value <= b3) grade = 2;
+      return { grade, label: STATUS_LABELS[grade], color: STATUS_COLORS[grade] };
+    }
+
+    function generateAirData(region) {
+      const result = {};
+      AIR_POLLUTANTS.forEach((p) => {
+        const rand = mulberry32(hashSeed(region + p.key));
+        const series = [];
+        for (let hour = 0; hour < 24; hour++) {
+          const rush = 1 + 0.55 * Math.exp(-((hour - 8) ** 2) / 8) + 0.55 * Math.exp(-((hour - 18) ** 2) / 10);
+          const noise = (rand() - 0.5) * 0.5;
+          const raw = Math.max(0, p.base * rush * (1 + noise) + p.amp * rand() * 0.25);
+          series.push({ hour, value: Number(raw.toFixed(p.decimals)) });
+        }
+        result[p.key] = { series, now: series[new Date().getHours()].value };
+      });
+      return result;
+    }
+
+    function generateWaterData(region) {
+      const rand = mulberry32(hashSeed(region + "water"));
+      return {
+        ph: Number((6.7 + rand() * 1.6).toFixed(2)),
+        bod: Number((1 + rand() * 8).toFixed(2)),
+        cod: Number((2 + rand() * 9).toFixed(2)),
+        toc: Number((1.5 + rand() * 5.5).toFixed(2)),
+        ss: Number((5 + rand() * 70).toFixed(1)),
+        doVal: Number((2.5 + rand() * 6.5).toFixed(2)),
+        tp: Number((0.02 + rand() * 0.4).toFixed(3)),
+      };
+    }
+
+    function gradeIndexByMax(value, key) {
+      for (let i = 0; i < WATER_GRADES.length; i++) { if (value <= WATER_GRADES[i][key]) return i; }
+      return WATER_GRADES.length - 1;
+    }
+    function gradeIndexByMin(value) {
+      for (let i = 0; i < WATER_GRADES.length; i++) { if (value >= WATER_GRADES[i].doMin) return i; }
+      return WATER_GRADES.length - 1;
+    }
+    function gradeIndexByPh(ph) {
+      if (ph >= 6.5 && ph <= 8.5) return 0;
+      if (ph >= 6.0 && ph <= 8.5) return 4;
+      return 6;
+    }
+
+    function getWaterGrade(sample) {
+      const idx = Math.max(
+        gradeIndexByMax(sample.bod, "bod"), gradeIndexByMax(sample.cod, "cod"),
+        gradeIndexByMax(sample.toc, "toc"), gradeIndexByMax(sample.ss, "ss"),
+        gradeIndexByMax(sample.tp, "tp"), gradeIndexByMin(sample.doVal), gradeIndexByPh(sample.ph)
+      );
+      return WATER_GRADES[idx];
+    }
+
+    function statusFromGrade(val, key) {
+      let bk = [2, 5, 8]; 
+      if(key === "bod") bk = [2, 3, 5];
+      if(key === "cod") bk = [4, 5, 7];
+      if(key === "ss") bk = [25, 60, 100];
+      if(key === "tp") bk = [0.04, 0.1, 0.2];
+      
+      let grade = 0;
+      if (val > bk[2]) grade = 3;
+      else if (val > bk[1]) grade = 2;
+      else if (val > bk[0]) grade = 1;
+      return { label: STATUS_LABELS[grade], color: STATUS_COLORS[grade], breakpoints: bk };
+    }
+
+    function doStatus(doVal) {
+      let color = STATUS_COLORS[0]; let label = "좋음";
+      if(doVal < 2.0) { color = STATUS_COLORS[3]; label = "매우나쁨"; }
+      else if(doVal < 5.0) { color = STATUS_COLORS[2]; label = "나쁨"; }
+      else if(doVal < 7.5) { color = STATUS_COLORS[1]; label = "보통"; }
+      return { label, color };
+    }
+
+    function molarVolume(tempC) { return 22.4 * ((tempC + 273.15) / 273.15); }
+    function ppmToMgm3(ppm, M, tempC) { return (ppm * M) / molarVolume(tempC); }
+    function mgm3ToPpm(mg, M, tempC) { return (mg * molarVolume(tempC)) / M; }
+
+    function simpleDiffusion(C0, u) {
+      const L = 1000 / u;
+      const points = [];
+      for (let x = 0; x <= 2000; x += 100) {
+        points.push({ x, c: Number((C0 * Math.exp(-x / L)).toFixed(1)) });
+      }
+      return { points, L };
+    }
+
+    function formatNum(n, decimals = 2) {
+      return n.toLocaleString("ko-KR", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    }
+
+    // 5. UI 초기화 및 렌더링 파이프라인
+    function initSelectors() {
+      const rSelect = document.getElementById("regionSelect");
+      REGIONS.forEach(r => rSelect.add(new Option(r, r)));
+      rSelect.value = currentRegion;
+
+      const gSelect = document.getElementById("convGasSelect");
+      GASES.forEach(g => gSelect.add(new Option(g.label, g.key)));
+      gSelect.value = convGas;
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("liveClock").innerText = 
+        now.toLocaleDateString("ko-KR", { month: "2-digit", day: "2-digit" }) + " " + 
+        now.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function renderAirCards(airData) {
+      const grid = document.getElementById("airCardGrid");
+      grid.innerHTML = "";
+      AIR_POLLUTANTS.forEach(p => {
+        const value = airData[p.key].now;
+        const status = getAirStatus(p.breakpoints, value);
+        const max = p.breakpoints[2] * 1.4;
+        const pct = Math.min(100, (value / max) * 100);
+        
+        const card = document.createElement("button");
+        card.className = `card ${selectedPollutant === p.key ? 'card--active' : ''}`;
+        card.style.setProperty("--accent", status.color);
+        card.onclick = () => { selectedPollutant = p.key; renderDashboard(); };
+        
+        card.innerHTML = `
+          <div class="card__top"><span class="dot"></span><span class="card__symbol">${p.symbol}</span></div>
+          <div class="card__value">${value}<span class="card__unit">${p.unit}</span></div>
+          <div class="card__label">${p.label}</div>
+          <div class="gauge">
+            <div class="gauge__track">
+              <div class="gauge__seg" style="width: ${(p.breakpoints[0]/max)*100}%; background: ${STATUS_COLORS[0]}"></div>
+              <div class="gauge__seg" style="width: ${((p.breakpoints[1]-p.breakpoints[0])/max)*100}%; background: ${STATUS_COLORS[1]}"></div>
+              <div class="gauge__seg" style="width: ${((p.breakpoints[2]-p.breakpoints[1])/max)*100}%; background: ${STATUS_COLORS[2]}"></div>
+              <div class="gauge__seg" style="width: 100%; background: ${STATUS_COLORS[3]}"></div>
+            </div>
+            <div class="gauge__marker" style="left: ${pct}%"></div>
+          </div>
+          <div class="card__status" style="color: ${status.color}">${status.label}</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function renderWaterCards(waterData) {
+      const grid = document.getElementById("waterCardGrid");
+      grid.innerHTML = "";
+
+      const items = [
+        { symbol: "pH", label: "수소이온농도", value: waterData.ph, unit: "", status: { label: waterData.ph >= 6.5 && waterData.ph <= 8.5 ? "적합" : "기준초과", color: waterData.ph >= 6.5 && waterData.ph <= 8.5 ? "var(--good)" : "var(--bad)" }, gauge: false },
+        { symbol: "BOD", label: "생물화학적 산소요구량", value: waterData.bod, unit: "mg/L", status: statusFromGrade(waterData.bod, "bod"), gauge: true },
+        { symbol: "COD", label: "화학적 산소요구량", value: waterData.cod, unit: "mg/L", status: statusFromGrade(waterData.cod, "cod"), gauge: true },
+        { symbol: "DO", label: "용존산소", value: waterData.doVal, unit: "mg/L", status: doStatus(waterData.doVal), gauge: false },
+        { symbol: "SS", label: "부유물질량", value: waterData.ss, unit: "mg/L", status: statusFromGrade(waterData.ss, "ss"), gauge: true },
+        { symbol: "T-P", label: "총인", value: waterData.tp, unit: "mg/L", status: statusFromGrade(waterData.tp, "tp"), gauge: true }
+      ];
+
+      items.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.style.setProperty("--accent", item.status.color);
+        
+        let gaugeHtml = "";
+        if(item.gauge) {
+          const max = item.status.breakpoints[2] * 1.4;
+          const pct = Math.min(100, (item.value / max) * 100);
+          gaugeHtml = `
+            <div class="gauge">
+              <div class="gauge__track">
+                <div class="gauge__seg" style="width: 25%; background: ${STATUS_COLORS[0]}"></div>
+                <div class="gauge__seg" style="width: 25%; background: ${STATUS_COLORS[1]}"></div>
+                <div class="gauge__seg" style="width: 25%; background: ${STATUS_COLORS[2]}"></div>
+                <div class="gauge__seg" style="width: 25%; background: ${STATUS_COLORS[3]}"></div>
+              </div>
+              <div class="gauge__marker" style="left: ${pct}%"></div>
+            </div>`;
+        }
+
+        card.innerHTML = `
+          <div class="card__top"><span class="dot"></span><span class="card__symbol">${item.symbol}</span></div>
+          <div class="card__value">${item.value}<span class="card__unit">${item.unit}</span></div>
+          <div class="card__label">${item.label}</div>
+          ${gaugeHtml}
+          <div class="card__status" style="color: ${item.status.color}; margin-top: ${item.gauge ? '10px':'14px'}">${item.status.label}</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function renderAirChart(series, pObj) {
+      const ctx = document.getElementById("airChart").getContext("2d");
+      const labels = series.map(s => `${s.hour}시`);
+      const data = series.map(s => s.value);
+
+      if (airChartInstance) airChartInstance.destroy();
+
+      airChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: pObj.symbol,
+            data: data,
+            borderColor: '#12967f',
+            borderWidth: 2,
+            backgroundColor: 'rgba(18, 150, 127, 0.15)',
+            fill: true,
+            tension: 0.3,
+            pointRadius: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: '#6E8582', font: { size: 10 } } },
+            y: { grid: { color: '#E3ECE9' }, ticks: { color: '#6E8582', font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    function updateConverter() {
+      const gasObj = GASES.find(g => g.key === convGas);
+      const M = convGas === "CUSTOM" ? customM : gasObj.M;
+      document.getElementById("customMField").style.display = convGas === "CUSTOM" ? "block" : "none";
+      
+      const Vm = molarVolume(convTemp);
+      let res = 0;
+      if (convDir === "ppmToMg") {
+        res = ppmToMgm3(convValue, M, convTemp);
+        document.getElementById("convInputLabel").innerText = "입력값 (ppm)";
+        document.getElementById("convResultText").innerText = `${formatNum(res, res < 1 ? 4 : 2)} mg/m³`;
+        document.getElementById("convFormulaText").innerText = `몰부피 Vm = ${formatNum(Vm, 2)} L/mol · M = ${M} g/mol\n[공식] mg/m³ = ppm × M ÷ Vm`;
+      } else {
+        res = mgm3ToPpm(convValue, M, convTemp);
+        document.getElementById("convInputLabel").innerText = "입력값 (mg/m³)";
+        document.getElementById("convResultText").innerText = `${formatNum(res, res < 1 ? 4 : 2)} ppm`;
+        document.getElementById("convFormulaText").innerText = `몰부피 Vm = ${formatNum(Vm, 2)} L/mol · M = ${M} g/mol\n[공식] ppm = mg/m³ × Vm ÷ M`;
+      }
+    }
+
+    function renderDiffusionChart() {
+      const diffData = simpleDiffusion(C0, diffU);
+      document.getElementById("halfDistText").innerText = Math.round(diffData.L * Math.LN2);
+      
+      const ctx = document.getElementById("diffusionChart").getContext("2d");
+      const labels = diffData.points.map(p => `${p.x}m`);
+      const data = diffData.points.map(p => p.c);
+
+      if (diffChartInstance) diffChartInstance.destroy();
+
+      diffChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: data,
+            borderColor: '#2a7fc1',
+            borderWidth: 2,
+            backgroundColor: 'rgba(42, 127, 193, 0.05)',
+            fill: true,
+            tension: 0.2,
+            pointRadius: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: '#6E8582', font: { size: 9 } } },
+            y: { grid: { color: '#E3ECE9' }, ticks: { color: '#6E8582', font: { size: 9 } } }
+          }
+        }
+      });
+    }
+
+    function renderStaticElements() {
+      // 건강 영향 카드 빌드
+      const hGrid = document.getElementById("healthGrid");
+      if(hGrid.children.length === 0) {
+        HEALTH_INFO.forEach(h => {
+          const card = document.createElement("div");
+          card.className = "health-card";
+          card.innerHTML = `
+            <div class="health-card__icon">${h.icon}</div>
+            <h4>${h.title}</h4>
+            <p>${h.body}</p>
+          `;
+          hGrid.appendChild(card);
+        });
+      }
+    }
+
+    function generateAlertLogs(airData, waterGrade) {
+      const logBox = document.getElementById("alertLogBox");
+      logBox.innerHTML = "";
+      const alertList = [];
+
+      AIR_POLLUTANTS.forEach(p => {
+        const nowVal = airData[p.key].now;
+        const st = getAirStatus(p.breakpoints, nowVal);
+        if(st.grade >= 2) {
+          alertList.push({
+            type: "vbad",
+            badge: st.label,
+            bg: st.color,
+            text: `대기 · ${p.symbol} 측정치 ${nowVal}${p.unit} — 기준치 초과 (${st.label} 상태)`
+          });
+        }
+      });
+
+      if(["IV", "V", "VI"].includes(waterGrade.code)) {
+        alertList.push({
+          type: "bad",
+          badge: "수질주의",
+          bg: "var(--bad)",
+          text: `수질 · 하천 생활환경기준 ${waterGrade.code}등급(${waterGrade.label}) 관측 — 종합 방류 제어 필요`
+        });
+      }
+
+      if(alertList.length === 0) {
+        logBox.innerHTML = `<div class="log__empty">> 현재 활성화된 대기/수질 환경 경보가 없습니다. 환경 기준 충족 상태.</div>`;
+      } else {
+        alertList.forEach(a => {
+          const row = document.createElement("div");
+          row.className = "log__row";
+          row.innerHTML = `
+            <span class="log__time">[${new Date().toLocaleTimeString("ko-KR", {hour12:false, hour:'2-digit', minute:'2-digit'})}]</span>
+            <span class="log__tag" style="background: ${a.bg}; color:#fff;">${a.badge}</span>
+            <span>${a.text}</span>
+          `;
+          logBox.appendChild(row);
+        });
+      }
+    }
+
+    // 6. 메인 통합 대시보드 렌더러
+    function renderDashboard() {
+      const airData = generateAirData(currentRegion);
+      const waterData = generateWaterData(currentRegion);
+      const waterGrade = getWaterGrade(waterData);
+
+      // 대기질 텍스트 및 카드 갱신
+      const pObj = AIR_POLLUTANTS.find(p => p.key === selectedPollutant);
+      const activeStatus = getAirStatus(pObj.breakpoints, airData[selectedPollutant].now);
+      document.getElementById("airChartTitle").innerText = `${pObj.symbol} · 24시간 변동 추이 (${currentRegion})`;
+      document.getElementById("airChartStatus").innerText = `현재 ${activeStatus.label}`;
+      document.getElementById("airChartStatus").style.color = activeStatus.color;
+
+      renderAirCards(airData);
+      renderAirChart(airData[selectedPollutant].series, pObj);
+
+      // 수질 배너 및 카드 갱신
+      const wBadge = document.getElementById("waterGradeCode");
+      wBadge.innerText = waterGrade.code;
+      wBadge.style.color = ["VI", "V"].includes(waterGrade.code) ? "var(--vbad)" : waterGrade.code === "IV" ? "var(--bad)" : "var(--water)";
+      document.getElementById("waterGradeTitle").innerText = `${currentRegion} 하천 등급 · ${waterGrade.label}`;
+      document.getElementById("waterGradeDesc").innerText = waterGrade.desc;
+      
+      renderWaterCards(waterData);
+
+      // 도구 레이어 갱신
+      updateConverter();
+      renderDiffusionChart();
+
+      // 로그 터미널 갱신
+      generateAlertLogs(airData, waterGrade);
+    }
+
+    // 7. 이벤트 리스너 바인딩
+    document.getElementById("regionSelect").onchange = (e) => { currentRegion = e.target.value; renderDashboard(); };
+    document.getElementById("convGasSelect").onchange = (e) => { convGas = e.target.value; updateConverter(); };
+    document.getElementById("convTemp").oninput = (e) => { convTemp = Number(e.target.value); updateConverter(); };
+    document.getElementById("customM").oninput = (e) => { customM = Number(e.target.value); updateConverter(); };
+    document.getElementById("convValue").oninput = (e) => { convValue = Number(e.target.value); updateConverter(); };
+
+    document.getElementById("togglePpmToMg").onclick = function() {
+      this.classList.add("toggle--on"); document.getElementById("toggleMgToPpm").classList.remove("toggle--on");
+      convDir = "ppmToMg"; updateConverter();
+    };
+    document.getElementById("toggleMgToPpm").onclick = function() {
+      this.classList.add("toggle--on"); document.getElementById("togglePpmToMg").classList.remove("toggle--on");
+      convDir = "mgToPpm"; updateConverter();
+    };
+
+    document.getElementById("inputC0").oninput = function(e) {
+      C0 = Number(e.target.value); document.getElementById("valC0").innerText = C0; renderDiffusionChart();
+    };
+    document.getElementById("inputU").oninput = function(e) {
+      diffU = Number(e.target.value); document.getElementById("valU").innerText = diffU; renderDiffusionChart();
+    };
+
+    // 8. 엔트리 오케스트레이션
+    window.onload = () => {
+      initSelectors();
+      updateClock();
+      renderStaticElements();
+      renderDashboard();
+      lucide.createIcons();
+      setInterval(updateClock, 30000);
+    };
+  </script>
+</body>
+</html>
